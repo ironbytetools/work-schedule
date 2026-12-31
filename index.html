@@ -542,7 +542,7 @@ svg.di{fill:currentColor;width:1.35em;height:1.35em;vertical-align:middle}
 .rot-list li{display:flex;align-items:center;gap:var(--space-2);padding:var(--space-2) 0;border-bottom:1px solid var(--color-border-subtle)}
 .rot-list .grow{flex:1;min-width:0;color:var(--color-text)}
 .rot-list small{display:block;font-size:var(--fs-xs);color:var(--color-text-muted)}
-.pat{display:grid;grid-template-columns:auto repeat(7,minmax(0,1fr));gap:var(--space-1);align-items:center;font-size:var(--fs-xs)}
+.pat{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--space-1);align-items:center;font-size:var(--fs-xs)}
 .pat .dow{background:transparent}
 .pat .day{border:1px solid var(--color-border-control);min-height:var(--hit-min);font-size:var(--fs-xs)}
 .checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 var(--space-3)}
@@ -667,9 +667,10 @@ dialog{max-height:92dvh}
 <div class="dialog-head"><h2 id="rotEditTitle"></h2></div>
 <div class="dialog-body">
 <div class="field-group" id="rotFromGroup"><label class="field-label" for="rotFrom">Applies from</label><input class="input" id="rotFrom" type="date"><span class="field-help">Earlier dates keep the rotation before this one.</span></div>
-<div class="field-group"><label class="field-label" for="rotAnchor">A Week 1 Monday</label><input class="input" id="rotAnchor" type="date"><span class="field-help">Another day moves back to that week's Monday.</span></div>
-<div class="field-group"><label class="field-label" for="rotWeeks">Weeks before it repeats</label><select class="select" id="rotWeeks"></select></div>
+<div class="field-group"><label class="field-label" for="rotDays">Days in the rotation</label><input class="input" id="rotDays" type="number" inputmode="numeric" min="1" max="84"><span class="field-help">How many days before it repeats, days off included.</span></div>
+<div class="field-group"><label class="field-label" for="rotAnchor">Day 1 is on</label><input class="input" id="rotAnchor" type="date"><span class="field-help">Any date that is the first day of the rotation.</span></div>
 <div class="field-group"><span class="field-label" id="patLabel">Pattern: click a day to switch between day, night and off</span><div class="pat" id="pat" role="group" aria-labelledby="patLabel"></div></div>
+</div>
 <p class="field-error" id="rotError" role="alert" hidden></p>
 </div>
 <div class="dialog-foot"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn btn-primary" id="rotSave">Save rotation</button></div>
@@ -722,7 +723,7 @@ const WEB=true;
 const OWNER='';
 const CYCLE='OOOOOOO';
 const TYPES={D:{c:'D',name:'Day',time:'7a-7p',hrs:12},N:{c:'N',name:'Night',time:'7p-7a',hrs:12},O:{c:'-',name:'Off',time:'',hrs:0},V:{c:'V',name:'Vacation',time:'',hrs:0},OD:{c:'OT D',name:'OT day',time:'7a-7p',hrs:12,ot:true},ON:{c:'OT N',name:'OT night',time:'7p-7a',hrs:12,ot:true}};
-const MAX_WEEKS=8;
+const MAX_DAYS=84;
 const parse=iso=>{const [y,m,d]=iso.split('-').map(Number);return Date.UTC(y,m-1,d)};
 const isoOf=t=>new Date(t).toISOString().slice(0,10);
 const weekday=t=>(new Date(t).getUTCDay()+6)%7;
@@ -752,11 +753,11 @@ const HOLIDAYS=[
 
 const PAY_EVERY=['7','14','28','twice','month'];
 const isIcon=s=>typeof s==='string'&&s.length<=80&&/^(e:.+|m:[a-z0-9-]+)$/u.test(s);
-const defaults=()=>({v:3,name:OWNER,year:2027,view:'year',theme:'dark',rotations:[{from:'',anchor:'2024-01-01',cycle:CYCLE}],days:{},pay:{show:false,date:'',every:'14',second:31},showHolidays:false,holidays:HOLIDAYS.filter(h=>h.on).map(h=>h.id)});
+const defaults=()=>({v:4,name:OWNER,year:2027,view:'year',theme:'dark',rotations:[{from:'',anchor:'2024-01-01',cycle:CYCLE}],days:{},pay:{show:false,date:'',every:'14',second:31},showHolidays:false,holidays:HOLIDAYS.filter(h=>h.on).map(h=>h.id)});
 
-// Turns stored data or a backup, from any version, into a checked v3 state. Returns null if it isn't one.
+// Turns stored data or a backup, from any version, into a checked v4 state. Returns null if it isn't one.
 function normalize(s){
-if(!s||typeof s!=='object'||(s.v!==undefined&&s.v!==2&&s.v!==3))return null;
+if(!s||typeof s!=='object'||(s.v!==undefined&&![2,3,4].includes(s.v)))return null;
 const r=defaults();
 if(!Number.isInteger(s.year)||s.year<2000||s.year>2100)return null;
 r.year=s.year;
@@ -773,13 +774,13 @@ if(!Array.isArray(s.rotations)||!s.rotations.length)return null;
 const seen=new Set();
 r.rotations=[];
 for(const x of s.rotations){
-if(!x||(x.from!==''&&!isDate(x.from))||seen.has(x.from)||!isDate(x.anchor)||typeof x.cycle!=='string'||!/^[DNO]+$/.test(x.cycle)||x.cycle.length%7||x.cycle.length>MAX_WEEKS*7)return null;
-seen.add(x.from);r.rotations.push({from:x.from,anchor:mondayOf(x.anchor),cycle:x.cycle});
+if(!x||(x.from!==''&&!isDate(x.from))||seen.has(x.from)||!isDate(x.anchor)||typeof x.cycle!=='string'||!/^[DNO]+$/.test(x.cycle)||x.cycle.length>MAX_DAYS)return null;
+seen.add(x.from);r.rotations.push({from:x.from,anchor:x.anchor,cycle:x.cycle});
 }
 if(!seen.has(''))return null;
 sortRotations(r.rotations);
 if(Array.isArray(s.holidays))r.holidays=HOLIDAYS.map(h=>h.id).filter(id=>s.holidays.includes(id));
-if(s.v===3){
+if(s.v>=3){
 if(typeof s.name!=='string'||!s.pay||typeof s.pay!=='object')return null;
 const p=s.pay;
 if((p.date!==''&&!isDate(p.date))||!PAY_EVERY.includes(p.every)||!Number.isInteger(p.second)||p.second<1||p.second>31)return null;
@@ -795,6 +796,8 @@ return r;
 const sortRotations=list=>list.sort((a,b)=>a.from<b.from?-1:a.from>b.from?1:0);
 function rotationAt(s,iso){let r=s.rotations[0];for(const x of s.rotations)if(x.from<=iso)r=x;return r}
 function baseOf(s,iso){const r=rotationAt(s,iso),n=Math.round((parse(iso)-parse(r.anchor))/DAY),L=r.cycle.length;return r.cycle[((n%L)+L)%L]}
+// The next n rotation days from a date, so a new rotation can start out matching the current one.
+const cycleFrom=(s,iso,n)=>Array.from({length:n},(_,i)=>baseOf(s,isoOf(parse(iso)+i*DAY))).join('');
 function infoOf(s,iso){const o=s.days[iso]||{};return{type:o.t||baseOf(s,iso),note:o.n||'',icon:o.i||''}}
 function totalsOf(s,from,to){
 const r={shifts:0,regular:0,otShifts:0,overtime:0,vacDays:0,vacation:0};
@@ -855,7 +858,7 @@ function icsOf(s,y,stamp){
 const esc=x=>x.replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/[\r\n]+/g,'\\n');
 const fold=line=>{const out=[];let cur='',n=0;for(const ch of line){const b=new TextEncoder().encode(ch).length;if(n+b>74){out.push(cur);cur=' ';n=1}cur+=ch;n+=b}out.push(cur);return out.join('\r\n')};
 const at=(t,h)=>isoOf(t).replace(/-/g,'')+'T'+h+'0000';
-const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Work Schedule Tool//v1.3//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:Work Schedule '+y,
+const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Work Schedule Tool//v1.4//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:Work Schedule '+y,
 'BEGIN:VTIMEZONE','TZID:America/New_York',
 'BEGIN:DAYLIGHT','TZOFFSETFROM:-0500','TZOFFSETTO:-0400','TZNAME:EDT','DTSTART:20070311T020000','RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU','END:DAYLIGHT',
 'BEGIN:STANDARD','TZOFFSETFROM:-0400','TZOFFSETTO:-0500','TZNAME:EST','DTSTART:20071104T020000','RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU','END:STANDARD','END:VTIMEZONE'];
@@ -878,7 +881,7 @@ return{count,text:L.map(fold).join('\r\n')+'\r\n'};
 </script>
 <script src="icons.js"></script>
 <script>
-const KEY='workSchedule.v3',OLD_KEYS=['workSchedule.v2','workSchedule.v1'];
+const KEY='workSchedule.v4',OLD_KEYS=['workSchedule.v3','workSchedule.v2','workSchedule.v1'];
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const DOW=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const UNDO_LIMIT=100;
@@ -1091,7 +1094,7 @@ document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('di
 function renderRotations(){
 $('rotList').replaceChildren(...state.rotations.map((r,i)=>{
 const li=el('li'),text=el('span','grow',r.from?'From '+nice(r.from):'Original rotation');
-text.append(el('small','','Week 1 starts '+nice(r.anchor)+', repeats every '+plural(r.cycle.length/7,'week')));
+text.append(el('small','','Day 1 is '+nice(r.anchor)+', repeats every '+(r.cycle.length===1?'day':r.cycle.length+' days')));
 const edit=el('button','btn','Edit');edit.type='button';edit.setAttribute('aria-label','Edit '+(r.from?'rotation from '+nice(r.from):'original rotation'));edit.onclick=()=>openRotation(i);
 li.append(text,edit);
 if(r.from){const rm=el('button','btn btn-danger','Remove');rm.type='button';rm.setAttribute('aria-label','Remove rotation from '+nice(r.from));rm.onclick=()=>{change('Removed rotation from '+nice(r.from),()=>state.rotations.splice(i,1));renderRotations()};li.append(rm)}
@@ -1099,38 +1102,42 @@ return li;
 }));
 }
 $('rotations').onclick=()=>{renderRotations();$('rotDlg').showModal()};
-for(let w=1;w<=MAX_WEEKS;w++)$('rotWeeks').append(new Option(plural(w,'week'),w));
 function openRotation(i){
 if(i===null){
 const now=new Date(),today=isoOf(Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())),from=+today.slice(0,4)===state.year?today:state.year+'-01-01';
-editing={i,from,anchor:mondayOf(from),cycle:rotationAt(state,from).cycle,touched:false};
-}else editing={i,...state.rotations[i],touched:true};
+editing={i,from,anchor:from,touched:false,patTouched:false};matchCurrent(rotationAt(state,from).cycle.length);
+}else{const x=state.rotations[i];editing={i,...x,full:x.cycle,touched:true,patTouched:true}}
 $('rotEditTitle').textContent=i===null?'Add rotation change':editing.from?'Edit rotation change':'Edit original rotation';
 $('rotFromGroup').hidden=i!==null&&!editing.from;
-$('rotFrom').value=editing.from;$('rotAnchor').value=editing.anchor;$('rotWeeks').value=editing.cycle.length/7;
+$('rotFrom').value=editing.from;$('rotAnchor').value=editing.anchor;$('rotDays').value=editing.cycle.length;
 $('rotError').hidden=true;renderPattern();$('rotEdit').showModal();
 }
 $('rotAdd').onclick=()=>openRotation(null);
+// full keeps days past the typed length, so typing 1 on the way to 14 does not lose the pattern.
+function matchCurrent(n){editing.full=cycleFrom(state,editing.from,MAX_DAYS);setLength(n)}
+function setLength(n){editing.cycle=editing.full.slice(0,n).padEnd(n,'O')}
+const typedDays=()=>{const n=Number($('rotDays').value);return Number.isInteger(n)&&n>=1&&n<=MAX_DAYS?n:0};
 function renderPattern(){
-const kids=[el('span')];DOW.forEach(d=>kids.push(el('span','dow',d)));
+// Weekdays only stay in the same column when the rotation is whole weeks.
+const w=weekday(parse(editing.anchor)),whole=editing.cycle.length%7===0,kids=whole?DOW.map((_,i)=>el('span','dow',DOW[(w+i)%7])):[];
 [...editing.cycle].forEach((k,i)=>{
-if(i%7===0)kids.push(el('span','','Week '+(i/7+1)));
-const b=el('button','day '+k,TYPES[k].name);b.type='button';b.setAttribute('aria-label','Week '+(Math.floor(i/7)+1)+' '+DOW[i%7]+' '+TYPES[k].name);
-b.onclick=()=>{const n='DNO'['DNO'.indexOf(k)+1]||'D';editing.cycle=editing.cycle.slice(0,i)+n+editing.cycle.slice(i+1);renderPattern();$('pat').querySelectorAll('button')[i].focus()};
+const b=el('button','day '+k);b.type='button';b.append(el('span','',String(i+1)),el('span','',TYPES[k].name));
+b.setAttribute('aria-label','Day '+(i+1)+', '+(whole?DOW[(w+i)%7]+', ':'')+TYPES[k].name);
+b.onclick=()=>{const n='DNO'['DNO'.indexOf(k)+1]||'D';editing.full=editing.full.padEnd(editing.cycle.length,'O');editing.full=editing.full.slice(0,i)+n+editing.full.slice(i+1);editing.patTouched=true;setLength(editing.cycle.length);renderPattern();$('pat').querySelectorAll('button')[i].focus()};
 kids.push(b);
 });
 $('pat').replaceChildren(...kids);
 }
-$('rotFrom').onchange=()=>{if(!editing.touched&&isDate($('rotFrom').value))$('rotAnchor').value=mondayOf($('rotFrom').value)};
-$('rotAnchor').onchange=()=>{editing.touched=true;if(isDate($('rotAnchor').value))$('rotAnchor').value=mondayOf($('rotAnchor').value)};
-$('rotWeeks').onchange=()=>{const n=$('rotWeeks').value*7;editing.cycle=editing.cycle.slice(0,n).padEnd(n,'O');renderPattern()};
+$('rotDays').oninput=()=>{const n=typedDays();if(n){setLength(n);renderPattern()}};
+$('rotFrom').onchange=()=>{const v=$('rotFrom').value;if(!isDate(v)||editing.touched)return;editing.from=editing.anchor=$('rotAnchor').value=v;if(!editing.patTouched)matchCurrent(editing.cycle.length);renderPattern()};
+$('rotAnchor').onchange=()=>{const v=$('rotAnchor').value;editing.touched=true;if(isDate(v)){editing.anchor=v;renderPattern()}};
 $('rotSave').onclick=()=>{
 const first=editing.i!==null&&!editing.from,from=first?'':$('rotFrom').value,anchor=$('rotAnchor').value;
-const err=!first&&!isDate(from)?'Enter the date it applies from.':!isDate(anchor)?'Enter a Week 1 Monday.':state.rotations.some((r,i)=>i!==editing.i&&r.from===from)?'Another rotation change already starts on that date.':'';
+const err=!first&&!isDate(from)?'Enter the date it applies from.':!typedDays()?'Enter how many days are in the rotation, from 1 to '+MAX_DAYS+'.':!isDate(anchor)?'Enter the date of day 1.':state.rotations.some((r,i)=>i!==editing.i&&r.from===from)?'Another rotation change already starts on that date.':'';
 $('rotError').textContent=err;$('rotError').hidden=!err;
 if(err)return;
 change(first?'Original rotation edit':'Rotation from '+nice(from),()=>{
-const r={from,anchor:mondayOf(anchor),cycle:editing.cycle};
+const r={from,anchor,cycle:editing.cycle};
 if(editing.i===null)state.rotations.push(r);else state.rotations[editing.i]=r;
 sortRotations(state.rotations);
 });
